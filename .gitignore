@@ -1,0 +1,7 @@
+node_modules/
+dist/
+*.log
+data/catalog.json
+data/catalog.json.tmp
+data/photos/*
+!data/photos/.gitkeep
