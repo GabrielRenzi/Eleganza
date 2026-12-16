@@ -96,6 +96,31 @@ img {
   color: var(--ink);
 }
 
+.back-arrow {
+  justify-self: start;
+  width: 42px;
+  height: 42px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--gold-deep);
+  font-size: 24px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+
+.back-arrow:hover {
+  border-color: var(--gold-deep);
+  color: var(--ink);
+}
+
+.settings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
 .topbar-balance {
   justify-self: end;
 }
@@ -417,6 +442,17 @@ img {
 .price {
   color: var(--gold-deep);
   letter-spacing: 0.03em;
+}
+
+.price-offers {
+  margin-top: 6px;
+}
+
+.price-offers p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  letter-spacing: 0.02em;
 }
 
 .note-line {

@@ -1,3 +1,5 @@
+import type { Piece, Settings } from './types';
+
 const PRICE_CAP = 99_999_999.99;
 
 function round2(value: number): number {
@@ -35,6 +37,39 @@ export function parsePrice(input: string): { ok: true; value: number | null } | 
 export function formatPrice(price: number | null): string {
   if (price == null) return 'Sem preço';
   return price.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+
+export function cashPrice(price: number): number {
+  return round2(price * 0.9);
+}
+
+export function installmentPrice(price: number): number {
+  return Math.floor(price / 6 * 100 + 1e-8) / 100;
+}
+
+export function priceOfferLines(price: number): string[] {
+  return [
+    `À vista: ${formatPrice(cashPrice(price))}`,
+    `6x no cartão de ${formatPrice(installmentPrice(price))}`,
+  ];
+}
+
+export function shareCaption(pieces: Piece[], fields: Settings): string {
+  const seen = new Set<string>();
+  const blocks: string[] = [];
+  for (const piece of pieces) {
+    if (seen.has(piece.id)) continue;
+    seen.add(piece.id);
+    const lines: string[] = [];
+    if (fields.askName && piece.name.trim()) lines.push(piece.name.trim());
+    if (fields.askPrice && piece.price != null) {
+      lines.push(`Preço: ${formatPrice(piece.price)}`);
+      lines.push(...priceOfferLines(piece.price));
+    }
+    if (fields.askNotes && piece.notes.trim()) lines.push(piece.notes.trim());
+    if (lines.length) blocks.push(lines.join('\n'));
+  }
+  return blocks.join('\n\n');
 }
 
 export function formatPriceInput(price: number | null): string {

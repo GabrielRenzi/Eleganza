@@ -58,13 +58,25 @@ function saveFile(file: File) {
   window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
-export async function downloadPhotos(photos: Photo[]): Promise<void> {
-  if (photos.length === 0) return;
-  const files = await loadPhotoFiles(photos);
-  for (const file of files) saveFile(file);
+async function copyCaption(caption: string): Promise<boolean> {
+  if (!caption || !navigator.clipboard?.writeText) return false;
+  try {
+    await navigator.clipboard.writeText(caption);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
-export async function sharePhotos(photos: Photo[]): Promise<'shared' | 'cancelled'> {
+export async function downloadPhotos(photos: Photo[], caption = ''): Promise<boolean> {
+  if (photos.length === 0) return false;
+  const files = await loadPhotoFiles(photos);
+  const copied = await copyCaption(caption.trim());
+  for (const file of files) saveFile(file);
+  return copied;
+}
+
+export async function sharePhotos(photos: Photo[], caption = ''): Promise<'shared' | 'cancelled' | 'copied'> {
   if (photos.length === 0) return 'cancelled';
   if (typeof navigator.share !== 'function') {
     throw new Error(
@@ -73,19 +85,22 @@ export async function sharePhotos(photos: Photo[]): Promise<'shared' | 'cancelle
   }
 
   const files = await loadPhotoFiles(photos);
-
-  const withText = { files, title: 'Eleganza', text: 'Eleganza Semijoias' };
-  const filesOnly = { files };
-  const payload = navigator.canShare?.(withText) ? withText : filesOnly;
-  if (typeof navigator.canShare === 'function' && !navigator.canShare(payload)) {
-    throw new Error(
-      'Este navegador não envia fotos pelo compartilhamento. Abra o catálogo no Chrome, no Edge ou no celular e escolha o WhatsApp.',
-    );
-  }
+  const text = caption.trim();
+  const payload: ShareData = { files, title: '\u2060' };
+  if (text) payload.text = text;
 
   try {
     await navigator.share(payload);
     return 'shared';
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') return 'cancelled';
+    if (!text) throw new Error('Não foi possível abrir o compartilhamento. Tente de novo.');
+  }
+
+  const copied = await copyCaption(text);
+  try {
+    await navigator.share({ files });
+    return copied ? 'copied' : 'shared';
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') return 'cancelled';
     throw new Error('Não foi possível abrir o compartilhamento. Tente de novo.');

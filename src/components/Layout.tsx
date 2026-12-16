@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Link, Outlet } from 'react-router-dom';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { getNetwork } from '../api';
 import { Logo } from './Logo';
 
 export function Layout() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const onSettings = location.pathname === '/configuracoes';
   const [phoneUrls, setPhoneUrls] = useState<string[]>([]);
 
   useEffect(() => {
@@ -23,9 +26,20 @@ export function Layout() {
   return (
     <div className="app-shell">
       <header className="topbar">
-        <a className="settings-link" href="/configuracoes" target="_blank" rel="noreferrer">
-          Configuração
-        </a>
+        {onSettings ? (
+          <button
+            type="button"
+            className="back-arrow"
+            aria-label="Voltar"
+            onClick={() => (location.key === 'default' ? navigate('/') : navigate(-1))}
+          >
+            ←
+          </button>
+        ) : (
+          <Link to="/configuracoes" className="settings-link">
+            Configuração
+          </Link>
+        )}
         <Link to="/" className="brand-link" aria-label="Eleganza Semijoias, início">
           <Logo />
         </Link>

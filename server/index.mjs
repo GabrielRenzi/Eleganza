@@ -158,14 +158,26 @@ async function readCatalog() {
   if (!data || !Array.isArray(data.categories) || !Array.isArray(data.pieces)) {
     throw httpError(500, 'O arquivo do catálogo está inválido.');
   }
-  data.settings = { productDetails: data.settings?.productDetails === true };
+  data.settings = normalizeSettings(data.settings);
   return data;
+}
+
+function normalizeSettings(raw) {
+  if (raw && (typeof raw.askName === 'boolean' || typeof raw.askPrice === 'boolean' || typeof raw.askNotes === 'boolean')) {
+    return {
+      askName: raw.askName === true,
+      askPrice: raw.askPrice === true,
+      askNotes: raw.askNotes === true,
+    };
+  }
+  const all = raw?.productDetails === true;
+  return { askName: all, askPrice: all, askNotes: all };
 }
 
 async function ensureStore() {
   await mkdir(PHOTOS_DIR, { recursive: true });
   if (!existsSync(CATALOG_PATH)) {
-    await writeCatalog({ categories: [], pieces: [], settings: { productDetails: false } });
+    await writeCatalog({ categories: [], pieces: [], settings: { askName: false, askPrice: false, askNotes: false } });
   }
 }
 
@@ -221,13 +233,23 @@ app.use(express.json({ limit: '1mb' }));
 
 app.patch('/api/settings', async (req, res, next) => {
   try {
-    if (typeof req.body?.productDetails !== 'boolean') {
-      throw httpError(400, 'Informe se o cadastro pede nome, preço e observação.');
+    const body = req.body ?? {};
+    const keys = ['askName', 'askPrice', 'askNotes'];
+    if (!keys.some((key) => typeof body[key] === 'boolean')) {
+      throw httpError(400, 'Informe o que o cadastro deve pedir.');
     }
-    const productDetails = req.body.productDetails;
+    for (const key of keys) {
+      if (body[key] != null && typeof body[key] !== 'boolean') {
+        throw httpError(400, 'Informe o que o cadastro deve pedir.');
+      }
+    }
     const settings = await locked(async () => {
       const catalog = await readCatalog();
-      catalog.settings = { productDetails };
+      catalog.settings = {
+        askName: typeof body.askName === 'boolean' ? body.askName : catalog.settings.askName,
+        askPrice: typeof body.askPrice === 'boolean' ? body.askPrice : catalog.settings.askPrice,
+        askNotes: typeof body.askNotes === 'boolean' ? body.askNotes : catalog.settings.askNotes,
+      };
       await writeCatalog(catalog);
       return catalog.settings;
     });

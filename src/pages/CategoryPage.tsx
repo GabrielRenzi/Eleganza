@@ -3,20 +3,23 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
   createPiece,
   deleteCategory,
+  deletePiece,
+  deletePiecePhoto,
   messageFrom,
   photoUrl,
   updateCategory,
 } from '../api';
-import { piecesOf, wantsProductDetails } from '../catalog';
+import { piecesOf, readSettings, wantsAnyDetail } from '../catalog';
 import { CatalogGate } from '../components/CatalogGate';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Dialog } from '../components/Dialog';
 import { PhotoPicker, PhotoPreviewList } from '../components/PhotoPicker';
+import { PriceOffers, PriceOffersFromInput } from '../components/PriceOffers';
 import { ShareBar } from '../components/ShareBar';
-import { countLabel, deleteCategoryMessage, formatPrice, nameFromFile, parsePrice } from '../format';
+import { countLabel, deleteCategoryMessage, formatPrice, nameFromFile, parsePrice, shareCaption } from '../format';
 import { downloadPhotos, sharePhotos } from '../sharePhotos';
 import { useCatalog } from '../useCatalog';
-import type { Photo, Piece } from '../types';
+import type { Photo, Piece, Settings } from '../types';
 
 type Mode = 'rename' | 'piece' | 'delete' | null;
 
@@ -38,6 +41,10 @@ export function CategoryPage() {
   const [sharing, setSharing] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const [shareError, setShareError] = useState<string | null>(null);
+  const [shareNote, setShareNote] = useState<string | null>(null);
+  const [confirmPhotos, setConfirmPhotos] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   if (categoryId && categoryId !== seenId) {
     setSeenId(categoryId);
@@ -47,6 +54,9 @@ export function CategoryPage() {
     setSelecting(false);
     setChosen(new Set());
     setShareError(null);
+    setShareNote(null);
+    setConfirmPhotos(false);
+    setDeleteError(null);
   }
 
   const category = catalog?.categories.find((item) => item.id === categoryId) ?? null;
@@ -56,9 +66,21 @@ export function CategoryPage() {
   }, [category]);
 
   function stopSelecting() {
+    if (deleting) return;
     setSelecting(false);
     setChosen(new Set());
     setShareError(null);
+    setShareNote(null);
+    setConfirmPhotos(false);
+    setDeleteError(null);
+  }
+
+  function rememberShare(result: 'shared' | 'cancelled' | 'copied' | boolean) {
+    if (result === 'copied' || result === true) {
+      setShareNote('Os dados da peça foram copiados. Cole na conversa do WhatsApp.');
+      return;
+    }
+    if (result === 'shared') stopSelecting();
   }
 
   function toggleIds(ids: string[]) {
@@ -79,11 +101,20 @@ export function CategoryPage() {
     return list.flatMap((piece) => piece.photos).filter((photo) => chosen.has(photo.id));
   }
 
+  function chosenPieces(list: Piece[]) {
+    return list.filter((piece) => piece.photos.some((photo) => chosen.has(photo.id)));
+  }
+
+  function captionFor(list: Piece[]) {
+    return shareCaption(chosenPieces(list), readSettings(catalog));
+  }
+
   async function downloadChosen(list: Piece[]) {
     setDownloading(true);
     setShareError(null);
+    setShareNote(null);
     try {
-      await downloadPhotos(chosenPhotos(list));
+      rememberShare(await downloadPhotos(chosenPhotos(list), captionFor(list)));
     } catch (err) {
       setShareError(messageFrom(err));
     } finally {
@@ -91,12 +122,36 @@ export function CategoryPage() {
     }
   }
 
+  async function removeChosen(list: Piece[]) {
+    const targets = chosenPieces(list);
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      for (const piece of targets) {
+        const selected = piece.photos.filter((photo) => chosen.has(photo.id));
+        if (selected.length === piece.photos.length) {
+          await deletePiece(piece.id);
+          continue;
+        }
+        for (const photo of selected) {
+          await deletePiecePhoto(piece.id, photo.id);
+        }
+      }
+      await reload();
+      setDeleting(false);
+      stopSelecting();
+    } catch (err) {
+      setDeleteError(messageFrom(err));
+      setDeleting(false);
+    }
+  }
+
   async function shareChosen(list: Piece[]) {
     setSharing(true);
     setShareError(null);
+    setShareNote(null);
     try {
-      const result = await sharePhotos(chosenPhotos(list));
-      if (result === 'shared') stopSelecting();
+      rememberShare(await sharePhotos(chosenPhotos(list), captionFor(list)));
     } catch (err) {
       setShareError(messageFrom(err));
     } finally {
@@ -162,23 +217,20 @@ export function CategoryPage() {
   async function submitPiece(event: FormEvent) {
     event.preventDefault();
     if (!category || !catalog) return;
-    const details = wantsProductDetails(catalog);
-    let pieceName = name.trim().replace(/\s+/g, ' ');
-    let piecePrice = price;
-    let pieceNotes = notes;
-    if (!details) {
-      if (!files.length) {
-        setFormError('Escolha ao menos uma foto.');
-        return;
-      }
-      pieceName = nameFromFile(files[0]);
-      piecePrice = '';
-      pieceNotes = '';
-    } else if (!pieceName) {
+    const fields = readSettings(catalog);
+    const details = wantsAnyDetail(fields);
+    let pieceName = fields.askName ? name.trim().replace(/\s+/g, ' ') : files[0] ? nameFromFile(files[0]) : 'Peça';
+    const piecePrice = fields.askPrice ? price : '';
+    const pieceNotes = fields.askNotes ? notes : '';
+    if (!details && !files.length) {
+      setFormError('Escolha ao menos uma foto.');
+      return;
+    }
+    if (fields.askName && !pieceName) {
       setFormError('Informe o nome da peça.');
       return;
     }
-    const parsed = parsePrice(piecePrice);
+    const parsed = fields.askPrice ? parsePrice(piecePrice) : { ok: true as const, value: null };
     if (!parsed.ok) {
       setFormError('Preço inválido. Use algo como 89,90.');
       return;
@@ -233,7 +285,8 @@ export function CategoryPage() {
 
         const pieces = piecesOf(data, category.id);
         const photoCount = pieces.reduce((total, piece) => total + piece.photos.length, 0);
-        const details = wantsProductDetails(data);
+        const fields = readSettings(data);
+        const details = wantsAnyDetail(fields);
         const query = search.trim().toLocaleLowerCase('pt-BR');
         const visible = query
           ? pieces.filter((piece) => piece.name.toLocaleLowerCase('pt-BR').includes(query))
@@ -271,7 +324,7 @@ export function CategoryPage() {
               </div>
             </div>
 
-            {details && pieces.length > 0 ? (
+            {fields.askName && pieces.length > 0 ? (
               <div className="search">
                 <input
                   value={search}
@@ -286,7 +339,7 @@ export function CategoryPage() {
               pieces={pieces}
               visible={visible}
               query={query}
-              details={details}
+              fields={fields}
               selecting={selecting}
               chosen={chosen}
               onToggle={toggleIds}
@@ -294,12 +347,36 @@ export function CategoryPage() {
 
             <ShareBar
               count={chosen.size}
-              busy={sharing || downloading}
+              busy={sharing || downloading || deleting}
               downloading={downloading}
+              sharing={sharing}
               error={shareError}
+              note={shareNote}
               onDownload={() => void downloadChosen(pieces)}
               onShare={() => void shareChosen(pieces)}
+              onDelete={() => {
+                setDeleteError(null);
+                setConfirmPhotos(true);
+              }}
               onCancel={stopSelecting}
+            />
+
+            <ConfirmDialog
+              open={confirmPhotos}
+              title="Excluir fotos"
+              message={
+                chosen.size === 1
+                  ? 'Excluir esta foto? Ela será apagada do computador e não poderá ser recuperada.'
+                  : `Excluir estas ${chosen.size} fotos? Elas serão apagadas do computador e não poderão ser recuperadas.`
+              }
+              error={deleteError}
+              busy={deleting}
+              onCancel={() => {
+                if (deleting) return;
+                setConfirmPhotos(false);
+                setDeleteError(null);
+              }}
+              onConfirm={() => void removeChosen(pieces)}
             />
 
             <Dialog open={mode === 'rename'} title="Renomear categoria" onClose={closeDialog} busy={busy}>
@@ -338,39 +415,44 @@ export function CategoryPage() {
               wide
             >
               <form onSubmit={(event) => void submitPiece(event)}>
-                {details ? (
-                  <>
-                    <label className="field">
-                      <span>Nome</span>
-                      <input
-                        value={name}
-                        onChange={(event) => setName(event.target.value)}
-                        placeholder="Ex.: Argola dourada"
-                        maxLength={80}
-                        autoFocus
-                        autoComplete="off"
-                      />
-                    </label>
-                    <label className="field">
-                      <span>Preço (R$)</span>
-                      <input
-                        value={price}
-                        onChange={(event) => setPrice(event.target.value)}
-                        placeholder="Ex.: 89,90"
-                        inputMode="decimal"
-                        autoComplete="off"
-                      />
-                    </label>
-                    <label className="field">
-                      <span>Observação</span>
-                      <textarea
-                        value={notes}
-                        onChange={(event) => setNotes(event.target.value)}
-                        placeholder="Banho, tamanho, detalhes da peça"
-                        maxLength={2000}
-                      />
-                    </label>
-                  </>
+                {fields.askName ? (
+                  <label className="field">
+                    <span>Nome</span>
+                    <input
+                      value={name}
+                      onChange={(event) => setName(event.target.value)}
+                      placeholder="Ex.: Argola dourada"
+                      maxLength={80}
+                      autoFocus
+                      autoComplete="off"
+                    />
+                  </label>
+                ) : null}
+                {fields.askPrice ? (
+                  <label className="field">
+                    <span>Preço (R$)</span>
+                    <input
+                      value={price}
+                      onChange={(event) => setPrice(event.target.value)}
+                      placeholder="Ex.: 89,90"
+                      inputMode="decimal"
+                      autoFocus={!fields.askName}
+                      autoComplete="off"
+                    />
+                    <PriceOffersFromInput value={price} />
+                  </label>
+                ) : null}
+                {fields.askNotes ? (
+                  <label className="field">
+                    <span>Observação</span>
+                    <textarea
+                      value={notes}
+                      onChange={(event) => setNotes(event.target.value)}
+                      placeholder="Banho, tamanho, detalhes da peça"
+                      maxLength={2000}
+                      autoFocus={!fields.askName && !fields.askPrice}
+                    />
+                  </label>
                 ) : null}
                 <PhotoPicker onAdd={addFiles} disabled={busy} />
                 <PhotoPreviewList
@@ -424,7 +506,7 @@ function PieceGrid({
   pieces,
   visible,
   query,
-  details,
+  fields,
   selecting,
   chosen,
   onToggle,
@@ -432,11 +514,12 @@ function PieceGrid({
   pieces: Piece[];
   visible: Piece[];
   query: string;
-  details: boolean;
+  fields: Settings;
   selecting: boolean;
   chosen: Set<string>;
   onToggle: (ids: string[]) => void;
 }) {
+  const details = wantsAnyDetail(fields);
   if (!pieces.length) {
     return (
       <div className="empty">
@@ -493,9 +576,14 @@ function PieceGrid({
               {selecting && ids.length > 0 ? <span className="mark" aria-hidden="true">{marked ? '✓' : ''}</span> : null}
             </div>
             <div className="card-body">
-              <h2>{piece.name}</h2>
-              <p className={piece.price == null ? 'card-meta' : 'price'}>{formatPrice(piece.price)}</p>
-              {piece.notes ? <p className="note-line">{piece.notes}</p> : null}
+              {fields.askName ? <h2>{piece.name}</h2> : null}
+              {fields.askPrice ? (
+                <>
+                  <p className={piece.price == null ? 'card-meta' : 'price'}>{formatPrice(piece.price)}</p>
+                  <PriceOffers price={piece.price} />
+                </>
+              ) : null}
+              {fields.askNotes && piece.notes ? <p className="note-line">{piece.notes}</p> : null}
             </div>
           </>
         );
@@ -548,7 +636,7 @@ function PhotoTile({
 
   if (!selecting) {
     return (
-      <Link to={`/peca/${pieceId}`} className="catalog-card photo-only" aria-label={photo.originalName || 'Foto'}>
+      <Link to={`/peca/${pieceId}?foto=${photo.id}`} className="catalog-card photo-only" aria-label={photo.originalName || 'Foto'}>
         {cover}
       </Link>
     );

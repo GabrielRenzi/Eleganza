@@ -1,67 +1,104 @@
 import { useEffect, useState } from 'react';
 import { messageFrom, updateSettings } from '../api';
-import { wantsProductDetails } from '../catalog';
+import { readSettings } from '../catalog';
 import { CatalogGate } from '../components/CatalogGate';
 import { useCatalog } from '../useCatalog';
+import type { Settings } from '../types';
+
+const options: { key: keyof Settings; label: string; on: string; off: string }[] = [
+  {
+    key: 'askName',
+    label: 'Pedir nome',
+    on: 'O cadastro pede o nome da peça.',
+    off: 'Desligado: o nome não é pedido.',
+  },
+  {
+    key: 'askPrice',
+    label: 'Pedir preço',
+    on: 'O cadastro pede o preço da peça.',
+    off: 'Desligado: o preço não é pedido.',
+  },
+  {
+    key: 'askNotes',
+    label: 'Pedir observação',
+    on: 'O cadastro pede uma observação.',
+    off: 'Desligado: a observação não é pedida.',
+  },
+];
 
 export function SettingsPage() {
   const { catalog, loading, error, reload } = useCatalog();
-  const [pending, setPending] = useState<boolean | null>(null);
+  const [pending, setPending] = useState<Partial<Settings>>({});
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busyKey, setBusyKey] = useState<keyof Settings | null>(null);
 
   useEffect(() => {
     document.title = 'Configuração · Eleganza';
   }, []);
 
-  async function toggle(next: boolean) {
-    setPending(next);
-    setBusy(true);
+  async function toggle(current: Settings, key: keyof Settings) {
+    const next = !current[key];
+    setPending((value) => ({ ...value, [key]: next }));
+    setBusyKey(key);
     setSaveError(null);
     try {
-      await updateSettings({ productDetails: next });
+      await updateSettings({ ...current, [key]: next });
       await reload();
-      setPending(null);
+      setPending((value) => {
+        const rest = { ...value };
+        delete rest[key];
+        return rest;
+      });
     } catch (err) {
-      setPending(null);
+      setPending((value) => {
+        const rest = { ...value };
+        delete rest[key];
+        return rest;
+      });
       setSaveError(messageFrom(err));
     } finally {
-      setBusy(false);
+      setBusyKey(null);
     }
   }
 
   return (
     <CatalogGate catalog={catalog} loading={loading} error={error} onRetry={() => void reload()}>
       {(data) => {
-        const enabled = pending ?? wantsProductDetails(data);
+        const saved = readSettings(data);
+        const fields = { ...saved, ...pending };
         return (
           <>
             <div className="page-head">
               <div>
                 <h1>Configuração</h1>
-                <p className="subtitle">Escolha o que pedir ao cadastrar uma peça.</p>
-              </div>
-            </div>
-            <div className="setting">
-              <button
-                type="button"
-                role="switch"
-                className={enabled ? 'switch on' : 'switch'}
-                aria-checked={enabled}
-                aria-labelledby="product-details-label"
-                disabled={busy}
-                onClick={() => void toggle(!enabled)}
-              >
-                <span className="switch-knob" />
-              </button>
-              <div id="product-details-label">
-                <strong>Pedir nome, preço e observação</strong>
-                <p>
-                  {enabled
-                    ? 'O cadastro pede os dados da peça além das fotos.'
-                    : 'Desligado: o cadastro pede só as fotos da categoria.'}
+                <p className="subtitle">
+                  O que estiver ligado aparece no cadastro e vai junto quando a foto é enviada no WhatsApp.
                 </p>
               </div>
+            </div>
+            <div className="settings-list">
+              {options.map((option) => {
+                const enabled = fields[option.key];
+                return (
+                  <div className="setting" key={option.key}>
+                    <button
+                      type="button"
+                      role="switch"
+                      className={enabled ? 'switch on' : 'switch'}
+                      aria-checked={enabled}
+                      aria-labelledby={`${option.key}-label`}
+                      disabled={busyKey != null}
+                      onClick={() => void toggle(saved, option.key)}
+                    >
+                      <span className="switch-knob" />
+                    </button>
+                    <div id={`${option.key}-label`}>
+                      <strong>{option.label}</strong>
+                      <p>{enabled ? option.on : option.off}</p>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
             {saveError ? (
               <p className="form-error" role="alert">

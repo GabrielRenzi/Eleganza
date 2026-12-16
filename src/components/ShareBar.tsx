@@ -2,13 +2,27 @@ type ShareBarProps = {
   count: number;
   busy: boolean;
   downloading: boolean;
+  sharing: boolean;
   error: string | null;
+  note: string | null;
   onDownload: () => void;
   onShare: () => void;
+  onDelete: () => void;
   onCancel: () => void;
 };
 
-export function ShareBar({ count, busy, downloading, error, onDownload, onShare, onCancel }: ShareBarProps) {
+export function ShareBar({
+  count,
+  busy,
+  downloading,
+  sharing,
+  error,
+  note,
+  onDownload,
+  onShare,
+  onDelete,
+  onCancel,
+}: ShareBarProps) {
   if (count === 0) return null;
 
   return (
@@ -19,13 +33,19 @@ export function ShareBar({ count, busy, downloading, error, onDownload, onShare,
           {downloading ? 'Baixando…' : 'Baixar'}
         </button>
         <button type="button" className="btn" onClick={onShare} disabled={busy}>
-          {busy && !downloading ? 'Abrindo…' : 'Compartilhar'}
+          {sharing ? 'Abrindo…' : 'Compartilhar'}
+        </button>
+        <button type="button" className="btn btn-danger" onClick={onDelete} disabled={busy}>
+          Excluir
         </button>
         <button type="button" className="btn" onClick={onCancel} disabled={busy}>
           Cancelar
         </button>
       </div>
-      <p className="share-hint">Baixar guarda as fotos para arrastar no WhatsApp Web. Compartilhar abre o WhatsApp do computador.</p>
+      <p className="share-hint">
+        {note ||
+          'Baixar guarda as fotos para arrastar no WhatsApp Web. Compartilhar abre o WhatsApp do computador.'}
+      </p>
       {error ? (
         <p className="form-error" role="alert">
           {error}

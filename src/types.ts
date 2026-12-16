@@ -22,7 +22,9 @@ export type Piece = {
 };
 
 export type Settings = {
-  productDetails: boolean;
+  askName: boolean;
+  askPrice: boolean;
+  askNotes: boolean;
 };
 
 export type Catalog = {

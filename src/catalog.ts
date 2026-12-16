@@ -1,7 +1,27 @@
-import type { Catalog, Photo, Piece } from './types';
+import type { Catalog, Photo, Piece, Settings } from './types';
 
-export function wantsProductDetails(catalog: Catalog | null | undefined): boolean {
-  return catalog?.settings?.productDetails === true;
+export const photoOnlySettings: Settings = {
+  askName: false,
+  askPrice: false,
+  askNotes: false,
+};
+
+export function readSettings(catalog: Catalog | null | undefined): Settings {
+  const raw = catalog?.settings as (Settings & { productDetails?: boolean }) | undefined;
+  if (!raw) return photoOnlySettings;
+  if (typeof raw.askName === 'boolean' || typeof raw.askPrice === 'boolean' || typeof raw.askNotes === 'boolean') {
+    return {
+      askName: raw.askName === true,
+      askPrice: raw.askPrice === true,
+      askNotes: raw.askNotes === true,
+    };
+  }
+  const all = raw.productDetails === true;
+  return { askName: all, askPrice: all, askNotes: all };
+}
+
+export function wantsAnyDetail(fields: Settings): boolean {
+  return fields.askName || fields.askPrice || fields.askNotes;
 }
 
 export function sortedCategories(catalog: Catalog) {
