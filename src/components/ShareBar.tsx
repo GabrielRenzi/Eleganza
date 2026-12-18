@@ -44,7 +44,7 @@ export function ShareBar({
       </div>
       <p className="share-hint">
         {note ||
-          'Baixar guarda as fotos para arrastar no WhatsApp Web. Compartilhar abre o WhatsApp do computador.'}
+          'Cada foto sai com o preço escrito nela. Baixar serve para arrastar no WhatsApp Web. Compartilhar abre o WhatsApp do computador.'}
       </p>
       {error ? (
         <p className="form-error" role="alert">

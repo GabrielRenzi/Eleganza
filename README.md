@@ -70,11 +70,11 @@ Use o endereço escrito no rodapé naquele momento. O número muda conforme a re
 ## Como o catálogo funciona
 
 - As categorias ficam na página inicial. Dentro de cada categoria, **Adicionar fotos** é o único lugar para incluir fotos.
-- **Configuração**, no canto superior esquerdo, abre na mesma página. A seta no canto superior esquerdo volta. Nome, preço e observação são opções separadas. O que estiver ligado aparece no cadastro e vai na mensagem do WhatsApp.
-- Com o preço ligado, só o preço é digitado. Embaixo o sistema mostra **À vista** (10% a menos) e **6x no cartão** (o preço dividido por 6).
+- **Configuração**, no canto superior esquerdo, abre na mesma página. A seta no canto superior esquerdo volta. Nome, preço e observação são opções separadas. O que estiver ligado aparece na peça e vai escrito na foto enviada.
+- Várias fotos enviadas de uma vez aparecem separadas, uma peça por foto. O preço não é pedido nesse envio: ele é informado ao abrir a peça. Com o preço ligado, embaixo aparecem **À vista** (10% a menos) e **6x no cartão** (o preço dividido por 6).
 - **Selecionar** marca fotos. A barra oferece **Baixar**, **Compartilhar** e **Excluir**. Excluir pede confirmação e apaga só as fotos marcadas.
 - **Baixar** salva os arquivos na pasta de downloads, para arrastar no WhatsApp Web.
-- **Compartilhar** abre o painel do Windows para escolher o WhatsApp e o contato. A mensagem leva o preço, o valor à vista e o parcelado de cada item selecionado. O nome da loja não vai nessa mensagem.
+- **Compartilhar** abre o painel do Windows para escolher o WhatsApp e o contato. Cada foto sai com o preço, o valor à vista e o parcelado escritos nela, para o envio de várias fotos de uma vez. O nome da loja não vai na foto.
 
 ## Cópias das fotos
 

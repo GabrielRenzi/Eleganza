@@ -14,10 +14,10 @@ import { CatalogGate } from '../components/CatalogGate';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Dialog } from '../components/Dialog';
 import { PhotoPicker, PhotoPreviewList } from '../components/PhotoPicker';
-import { PriceOffers, PriceOffersFromInput } from '../components/PriceOffers';
+import { PriceOffers } from '../components/PriceOffers';
 import { ShareBar } from '../components/ShareBar';
-import { countLabel, deleteCategoryMessage, formatPrice, nameFromFile, parsePrice, shareCaption } from '../format';
-import { downloadPhotos, sharePhotos } from '../sharePhotos';
+import { countLabel, deleteCategoryMessage, formatPrice, nameFromFile, photoCaptionLines } from '../format';
+import { downloadPhotos, sharePhotos, type ShareItem } from '../sharePhotos';
 import { useCatalog } from '../useCatalog';
 import type { Photo, Piece, Settings } from '../types';
 
@@ -31,7 +31,6 @@ export function CategoryPage() {
   const [search, setSearch] = useState('');
   const [mode, setMode] = useState<Mode>(null);
   const [name, setName] = useState('');
-  const [price, setPrice] = useState('');
   const [notes, setNotes] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [formError, setFormError] = useState<string | null>(null);
@@ -105,8 +104,12 @@ export function CategoryPage() {
     return list.filter((piece) => piece.photos.some((photo) => chosen.has(photo.id)));
   }
 
-  function captionFor(list: Piece[]) {
-    return shareCaption(chosenPieces(list), readSettings(catalog));
+  function shareItems(list: Piece[]): ShareItem[] {
+    const fields = readSettings(catalog);
+    return chosenPhotos(list).map((photo) => {
+      const piece = list.find((item) => item.photos.some((candidate) => candidate.id === photo.id));
+      return { photo, lines: piece ? photoCaptionLines(piece, fields) : [] };
+    });
   }
 
   async function downloadChosen(list: Piece[]) {
@@ -114,7 +117,7 @@ export function CategoryPage() {
     setShareError(null);
     setShareNote(null);
     try {
-      rememberShare(await downloadPhotos(chosenPhotos(list), captionFor(list)));
+      rememberShare(await downloadPhotos(shareItems(list)));
     } catch (err) {
       setShareError(messageFrom(err));
     } finally {
@@ -151,7 +154,7 @@ export function CategoryPage() {
     setShareError(null);
     setShareNote(null);
     try {
-      rememberShare(await sharePhotos(chosenPhotos(list), captionFor(list)));
+      rememberShare(await sharePhotos(shareItems(list)));
     } catch (err) {
       setShareError(messageFrom(err));
     } finally {
@@ -174,7 +177,6 @@ export function CategoryPage() {
 
   function openPiece() {
     setName('');
-    setPrice('');
     setNotes('');
     setFiles([]);
     setFormError(null);
@@ -218,37 +220,33 @@ export function CategoryPage() {
     event.preventDefault();
     if (!category || !catalog) return;
     const fields = readSettings(catalog);
-    const details = wantsAnyDetail(fields);
-    let pieceName = fields.askName ? name.trim().replace(/\s+/g, ' ') : files[0] ? nameFromFile(files[0]) : 'Peça';
-    const piecePrice = fields.askPrice ? price : '';
-    const pieceNotes = fields.askNotes ? notes : '';
-    if (!details && !files.length) {
+    if (!files.length) {
       setFormError('Escolha ao menos uma foto.');
       return;
     }
-    if (fields.askName && !pieceName) {
+    const typedName = name.trim().replace(/\s+/g, ' ');
+    if (fields.askName && files.length === 1 && !typedName) {
       setFormError('Informe o nome da peça.');
       return;
     }
-    const parsed = fields.askPrice ? parsePrice(piecePrice) : { ok: true as const, value: null };
-    if (!parsed.ok) {
-      setFormError('Preço inválido. Use algo como 89,90.');
-      return;
-    }
+    const pieceNotes = fields.askNotes ? notes.trim() : '';
     setBusy(true);
     setFormError(null);
     try {
-      await createPiece({
-        categoryId: category.id,
-        name: pieceName,
-        price: piecePrice,
-        notes: pieceNotes,
-        photos: files,
-      });
+      for (const file of [...files].reverse()) {
+        await createPiece({
+          categoryId: category.id,
+          name: fields.askName && files.length === 1 ? typedName : nameFromFile(file),
+          price: '',
+          notes: pieceNotes,
+          photos: [file],
+        });
+      }
       await reload();
       setMode(null);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
+      await reload();
       setFormError(messageFrom(err));
     } finally {
       setBusy(false);
@@ -415,7 +413,11 @@ export function CategoryPage() {
               wide
             >
               <form onSubmit={(event) => void submitPiece(event)}>
-                {fields.askName ? (
+                <p className="lead">
+                  Cada foto aparece separada.
+                  {fields.askPrice ? ' O preço é informado ao abrir a peça.' : ''}
+                </p>
+                {fields.askName && files.length <= 1 ? (
                   <label className="field">
                     <span>Nome</span>
                     <input
@@ -428,20 +430,6 @@ export function CategoryPage() {
                     />
                   </label>
                 ) : null}
-                {fields.askPrice ? (
-                  <label className="field">
-                    <span>Preço (R$)</span>
-                    <input
-                      value={price}
-                      onChange={(event) => setPrice(event.target.value)}
-                      placeholder="Ex.: 89,90"
-                      inputMode="decimal"
-                      autoFocus={!fields.askName}
-                      autoComplete="off"
-                    />
-                    <PriceOffersFromInput value={price} />
-                  </label>
-                ) : null}
                 {fields.askNotes ? (
                   <label className="field">
                     <span>Observação</span>
@@ -450,7 +438,7 @@ export function CategoryPage() {
                       onChange={(event) => setNotes(event.target.value)}
                       placeholder="Banho, tamanho, detalhes da peça"
                       maxLength={2000}
-                      autoFocus={!fields.askName && !fields.askPrice}
+                      autoFocus={!fields.askName || files.length > 1}
                     />
                   </label>
                 ) : null}
@@ -470,7 +458,7 @@ export function CategoryPage() {
                     Cancelar
                   </button>
                   <button type="submit" className="btn btn-solid" disabled={busy}>
-                    {busy ? 'Salvando…' : details ? 'Cadastrar peça' : 'Adicionar fotos'}
+                    {busy ? 'Salvando…' : files.length > 1 || !details ? 'Adicionar fotos' : 'Cadastrar peça'}
                   </button>
                 </div>
               </form>

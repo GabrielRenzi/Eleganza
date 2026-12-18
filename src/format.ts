@@ -54,22 +54,22 @@ export function priceOfferLines(price: number): string[] {
   ];
 }
 
-export function shareCaption(pieces: Piece[], fields: Settings): string {
-  const seen = new Set<string>();
-  const blocks: string[] = [];
-  for (const piece of pieces) {
-    if (seen.has(piece.id)) continue;
-    seen.add(piece.id);
-    const lines: string[] = [];
-    if (fields.askName && piece.name.trim()) lines.push(piece.name.trim());
-    if (fields.askPrice && piece.price != null) {
-      lines.push(`Preço: ${formatPrice(piece.price)}`);
-      lines.push(...priceOfferLines(piece.price));
-    }
-    if (fields.askNotes && piece.notes.trim()) lines.push(piece.notes.trim());
-    if (lines.length) blocks.push(lines.join('\n'));
+function stampAmount(value: number): string {
+  const rounded = Math.round(value * 100) / 100;
+  const text = rounded.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `R$${text}`;
+}
+
+export function photoCaptionLines(piece: Piece, fields: Settings): string[] {
+  const lines: string[] = [];
+  if (fields.askName && piece.name.trim()) lines.push(piece.name.trim());
+  if (fields.askPrice && piece.price != null) {
+    lines.push(`Preço ${stampAmount(piece.price)}`);
+    lines.push(`Preço à vista ${stampAmount(cashPrice(piece.price))}`);
+    lines.push(`6x de ${stampAmount(installmentPrice(piece.price))}`);
   }
-  return blocks.join('\n\n');
+  if (fields.askNotes && piece.notes.trim()) lines.push(piece.notes.trim());
+  return lines;
 }
 
 export function formatPriceInput(price: number | null): string {
